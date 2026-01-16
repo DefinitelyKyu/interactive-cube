@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mouse Look 3D Cube</title>
+  <style>
+    body {
+      margin: 0;
+      background: #000;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<script>
+/* ================= Canvas ================= */
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ================= Cube Data ================= */
+const vertices = [
+  [-1,-1,-1],[ 1,-1,-1],[ 1, 1,-1],[-1, 1,-1],
+  [-1,-1, 1],[ 1,-1, 1],[ 1, 1, 1],[-1, 1, 1]
+];
+
+const faces = [
+  [[0,1,2,3],[ 0, 0,-1]],
+  [[4,5,6,7],[ 0, 0, 1]],
+  [[0,1,5,4],[ 0,-1, 0]],
+  [[2,3,7,6],[ 0, 1, 0]],
+  [[1,2,6,5],[ 1, 0, 0]],
+  [[0,3,7,4],[-1, 0, 0]],
+];
+
+/* ================= Camera / State ================= */
+let rotX = 0;
+let rotY = 0;
+let targetRotX = 0;
+let targetRotY = 0;
+let distance = 4;
+
+let mouseX = 0;
+let mouseY = 0;
+
+/* ================= Mouse Tracking ================= */
+window.addEventListener("mousemove", e => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+});
+
+/* ================= Math ================= */
+function rotate([x,y,z]) {
+  const cx = Math.cos(rotX), sx = Math.sin(rotX);
+  const cy = Math.cos(rotY), sy = Math.sin(rotY);
+
+  // X axis
+  [y, z] = [y * cx - z * sx, y * sx + z * cx];
+  // Y axis
+  [x, z] = [x * cy + z * sy, -x * sy + z * cy];
+
+  return [x,y,z];
+}
+
+function project([x,y,z], scale) {
+  const f = scale / (z + distance);
+  return [x * f, y * f];
+}
+
+function faceVisible(normal) {
+  const [, , nz] = rotate(normal);
+  return nz < 0;
+}
+
+function lerp(a,b,t){
+  return [
+    a[0] + (b[0]-a[0]) * t,
+    a[1] + (b[1]-a[1]) * t
+  ];
+}
+
+/* ================= Render Loop ================= */
+function draw() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // ---- Mouse → Rotation mapping ----
+  const nx = (mouseX / canvas.width) * 2 - 1;
+  const ny = (mouseY / canvas.height) * 2 - 1;
+
+  targetRotY = nx * Math.PI;
+  targetRotX = ny * Math.PI * 0.5;
+
+  // smoothing
+  rotX += (targetRotX - rotX) * 0.1;
+  rotY += (targetRotY - rotY) * 0.1;
+
+  const scale = Math.min(canvas.width, canvas.height) * 0.4;
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+
+  const rotated = vertices.map(v => rotate(v));
+  const projected = rotated.map(v => {
+    const [x,y] = project(v, scale);
+    return [x + cx, y + cy];
+  });
+
+  ctx.strokeStyle = "white";
+
+  for (const [face, normal] of faces) {
+    if (!faceVisible(normal)) continue;
+
+    const pts = face.map(i => projected[i]);
+
+    // outline
+    for (let i=0;i<4;i++){
+      const a = pts[i];
+      const b = pts[(i+1)%4];
+      ctx.beginPath();
+      ctx.moveTo(a[0],a[1]);
+      ctx.lineTo(b[0],b[1]);
+      ctx.stroke();
+    }
+
+    // 3x3 grid
+    for (const t of [1/3, 2/3]) {
+      let a = lerp(pts[0], pts[1], t);
+      let b = lerp(pts[3], pts[2], t);
+      ctx.beginPath();
+      ctx.moveTo(a[0],a[1]);
+      ctx.lineTo(b[0],b[1]);
+      ctx.stroke();
+
+      a = lerp(pts[0], pts[3], t);
+      b = lerp(pts[1], pts[2], t);
+      ctx.beginPath();
+      ctx.moveTo(a[0],a[1]);
+      ctx.lineTo(b[0],b[1]);
+      ctx.stroke();
+    }
+  }
+
+  requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+
+</body>
+</html>
